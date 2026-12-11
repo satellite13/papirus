@@ -76,7 +76,10 @@ export class LabelEditor {
   private createTextarea(text: string, screenPoint: Point): HTMLTextAreaElement {
     const textarea = document.createElement('textarea');
     textarea.value = text;
-    textarea.rows = 1;
+    const lines = text.split('\n');
+    textarea.rows = Math.max(1, lines.length);
+    const longest = lines.reduce((max, line) => Math.max(max, line.length), 0);
+    textarea.style.width = `${Math.min(420, Math.max(120, longest * 8))}px`;
     textarea.spellcheck = false;
     textarea.setAttribute('aria-label', 'Edit label');
 

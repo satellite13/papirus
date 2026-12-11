@@ -787,14 +787,31 @@ export abstract class Node extends Element {
    * Optional availableWidth enables width-constrained measurement
    * (composite content wraps text to fit the given width).
    */
-  getContentMinSize(ctx: CanvasRenderingContext2D, _availableWidth?: number): Size {
+  /** Floor for resize. Notes use the notation component's default size. */
+  minContentWidth?: number;
+  minContentHeight?: number;
+
+  getContentMinSize(ctx: CanvasRenderingContext2D, availableWidth?: number): Size {
     const bounds = this.getBounds();
     // In `hide` mode the label never forces a minimal size — the node may be
     // resized below the text and the label is not rendered instead.
     const labelSize =
-      this._label && this._labelOverflow !== 'hide' ? this._label.measure(ctx) : undefined;
+      this._label && this._labelOverflow !== 'hide'
+        ? this._label.measure(ctx, availableWidth)
+        : undefined;
     const iconBoxSize = this._icon ? this.getIconBoxSize() : undefined;
-    return this.calculateContentMinSize(labelSize, iconBoxSize, bounds);
+    const size = this.calculateContentMinSize(labelSize, iconBoxSize, bounds);
+    if (typeof this.minContentWidth === 'number') {
+      size.width = Math.max(size.width, this.minContentWidth);
+    }
+    if (typeof this.minContentHeight === 'number') {
+      size.height = Math.max(size.height, this.minContentHeight);
+    }
+    if (availableWidth && availableWidth > 0) {
+      const floor = this.minContentWidth ?? 0;
+      size.width = Math.max(floor, Math.min(size.width, availableWidth));
+    }
+    return size;
   }
 
   /**

@@ -248,8 +248,8 @@ export class TextLabel {
   /**
    * Measure and layout text, returns dimensions
    */
-  measure(ctx: CanvasRenderingContext2D): { width: number; height: number } {
-    if (!this._measureDirty && this._lines.length > 0) {
+  measure(ctx: CanvasRenderingContext2D, maxWidth?: number): { width: number; height: number } {
+    if (maxWidth === undefined && !this._measureDirty && this._lines.length > 0) {
       return {
         width: this._measuredWidth,
         height: this._measuredHeight,
@@ -260,7 +260,7 @@ export class TextLabel {
 
     const lineHeight = (this._style.fontSize ?? 14) * 1.2;
 
-    const effectiveMaxWidth = this._maxWidth ?? this._autoMaxWidth;
+    const effectiveMaxWidth = maxWidth ?? this._maxWidth ?? this._autoMaxWidth;
 
     const text = this._text ?? '';
     if (effectiveMaxWidth !== undefined) {
