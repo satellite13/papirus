@@ -78,6 +78,68 @@ describe('ConnectionManager', () => {
     expect(edge.to.nodeId).toBe(nodeB.id);
   });
 
+  it('connects to an occupied port instead of the edge that already ends there', () => {
+    const canvas = createCanvas(500, 280);
+    const renderer = new DiagramRenderer(canvas, { width: 500, height: 280, retina: false });
+    renderer.enableInteractions({
+      attachToOutline: false,
+      createEdge: (from, to) => new Edge({ from, to, type: 'straight' }),
+    });
+
+    const nodeA = new RectangleNode({ x: 20, y: 80, width: 80, height: 40 });
+    const nodeB = new RectangleNode({ x: 280, y: 80, width: 80, height: 40 });
+    const nodeC = new RectangleNode({ x: 20, y: 180, width: 80, height: 40 });
+    renderer.addNode(nodeA);
+    renderer.addNode(nodeB);
+    renderer.addNode(nodeC);
+
+    const occupied = nodeB.getAnchorPointById('left:0');
+    const fromRight = nodeA.getAnchorPointById('right:0');
+    const sourcePort = nodeC.getAnchorPointById('right:0');
+    expect(occupied).toBeTruthy();
+    expect(fromRight).toBeTruthy();
+    expect(sourcePort).toBeTruthy();
+
+    const host = new Edge({
+      from: { nodeId: nodeA.id, portId: 'anchor:right:0' },
+      to: { nodeId: nodeB.id, portId: 'anchor:left:0' },
+      type: 'straight',
+    });
+    renderer.addEdge(host);
+    host.updateEndpoints(fromRight!, occupied!);
+
+    canvas.dispatchEvent(
+      new MouseEvent('mousedown', {
+        clientX: sourcePort!.x,
+        clientY: sourcePort!.y,
+        button: 0,
+        bubbles: true,
+      })
+    );
+    canvas.dispatchEvent(
+      new MouseEvent('mousemove', {
+        clientX: occupied!.x,
+        clientY: occupied!.y,
+        button: 0,
+        buttons: 1,
+        bubbles: true,
+      })
+    );
+    canvas.dispatchEvent(
+      new MouseEvent('mouseup', {
+        clientX: occupied!.x,
+        clientY: occupied!.y,
+        button: 0,
+        bubbles: true,
+      })
+    );
+
+    const created = Array.from(renderer.edges.values()).find((item) => item.id !== host.id);
+    expect(created?.to.nodeId).toBe(nodeB.id);
+    expect(created?.to.portId).toBe('anchor:left:0');
+    expect(created?.to.edgeId).toBeUndefined();
+  });
+
   it('starts outline connection from the closest visible edge, not the side midpoint', () => {
     const canvas = createCanvas(400, 200);
     const renderer = new DiagramRenderer(canvas, { width: 400, height: 200, retina: false });

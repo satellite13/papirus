@@ -760,10 +760,17 @@ export class ConnectionManager extends EventEmitter<ConnectionEvents> {
         this.attachToOutline &&
         this.previewTargetOutlineParam !== null &&
         nodeDistance < edgeDrop.distance;
+      // An occupied port sits on the existing edge's endpoint, so the stroke
+      // distance ties the anchor. The port hitbox still means "connect to the node".
+      const preferPortOverEdge =
+        !this.attachToOutline &&
+        this.previewTargetAnchorId != null &&
+        nodeDistance <= ANCHOR_POINT_HITBOX_RADIUS;
       if (
-        (searchGroupFill && !preferOutlineOverFillEdge) ||
-        !targetNode ||
-        edgeDrop.distance <= nodeDistance
+        !preferPortOverEdge &&
+        ((searchGroupFill && !preferOutlineOverFillEdge) ||
+          !targetNode ||
+          edgeDrop.distance <= nodeDistance)
       ) {
         targetNode = null;
         this.previewTargetNodeId = null;

@@ -47,6 +47,9 @@ export class LabelEditor {
     const { cleanup } = this.setupEventHandlers(textarea, onCommit);
 
     document.body.appendChild(textarea);
+    // scrollHeight is zero until the field is in the document, so a long
+    // label would otherwise open as a single short line and grow on input.
+    this.resizeTextarea(textarea);
     textarea.focus();
     textarea.select();
 
@@ -76,20 +79,18 @@ export class LabelEditor {
   private createTextarea(text: string, screenPoint: Point): HTMLTextAreaElement {
     const textarea = document.createElement('textarea');
     textarea.value = text;
-    const lines = text.split('\n');
-    textarea.rows = Math.max(1, lines.length);
-    const longest = lines.reduce((max, line) => Math.max(max, line.length), 0);
-    textarea.style.width = `${Math.min(420, Math.max(120, longest * 8))}px`;
     textarea.spellcheck = false;
     textarea.setAttribute('aria-label', 'Edit label');
 
-    // Position and styling
+    // cssText replaces the whole style, so width is applied after it.
     textarea.style.cssText = `
       position: fixed;
       left: ${screenPoint.x}px;
       top: ${screenPoint.y}px;
       transform: translate(-50%, -50%);
       z-index: 10001;
+      box-sizing: border-box;
+      width: ${this.widthForText(text)}px;
       min-width: 120px;
       max-width: 420px;
       min-height: 30px;
@@ -105,14 +106,33 @@ export class LabelEditor {
       overflow: hidden;
     `;
 
-    this.resizeTextarea(textarea);
-
     return textarea;
+  }
+
+  /** Width of the longest line, clamped so a short label stays compact. */
+  private widthForText(text: string): number {
+    const lines = text.split('\n');
+    let measured = 0;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.font = '14px sans-serif';
+      for (const line of lines) {
+        measured = Math.max(measured, ctx.measureText(line).width);
+      }
+    }
+    if (measured <= 0) {
+      const longest = lines.reduce((max, line) => Math.max(max, line.length), 0);
+      measured = longest * 8.4;
+    }
+    return Math.min(420, Math.max(120, Math.ceil(measured + 28)));
   }
 
   private resizeTextarea(textarea: HTMLTextAreaElement): void {
     textarea.style.height = 'auto';
-    textarea.style.height = `${Math.max(30, textarea.scrollHeight)}px`;
+    const lineCount = Math.max(1, textarea.value.split('\n').length);
+    const fromLines = Math.ceil(lineCount * 14 * 1.4 + 12);
+    textarea.style.height = `${Math.max(30, fromLines, textarea.scrollHeight)}px`;
   }
 
   private setupEventHandlers(
