@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.26] - 2026-12-12
+
+### Fixed
+- A node can be narrowed to its wrapped label: minimum content size measures the label against the available width instead of the single unwrapped line. `minContentWidth` and `minContentHeight` set an optional floor.
+- The inline label editor opens at the width of the longest line (120–420 px) and tall enough for every line.
+- Dropping a new connection on an occupied port attaches to that port. The existing edge's stroke no longer wins the hit.
+
 ## [0.9.25] - 2026-11-27
 
 ### Added
