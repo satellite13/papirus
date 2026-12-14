@@ -2093,7 +2093,11 @@ export class ConnectionManager extends EventEmitter<ConnectionEvents> {
     if (this.isNearSelectedEdgeEndpoint(point)) {
       return null;
     }
+    // Overlaps: a lower outline can run through an upper fill (pasted stickies), while a
+    // large framing container must not steal "+" from a node sitting on top of it.
+    // Prefer the innermost/top hit at the pointer; only that node's outline may show.
     const radiusSq = this.outlineHandleHitRadius() ** 2;
+    const preferredAtPointer = this.getPreferredOutlineNodeAtPoint(point);
     const nodes = Array.from(this.renderer.nodes.values());
     for (let i = nodes.length - 1; i >= 0; i--) {
       const node = nodes[i]!;
@@ -2106,11 +2110,63 @@ export class ConnectionManager extends EventEmitter<ConnectionEvents> {
       const { attach, handle } = this.outlineConnectHandleFor(node, point);
       const dx = point.x - handle.x;
       const dy = point.y - handle.y;
-      if (dx * dx + dy * dy <= radiusSq) {
-        return { node, attach, handle };
+      if (dx * dx + dy * dy > radiusSq) {
+        continue;
       }
+      if (preferredAtPointer) {
+        if (preferredAtPointer.id !== node.id) {
+          continue;
+        }
+      } else {
+        // Pointer outside every fill — still hide a handle buried under another body.
+        const preferredAtHandle = this.getPreferredOutlineNodeAtPoint(handle);
+        if (preferredAtHandle && preferredAtHandle.id !== node.id) {
+          continue;
+        }
+      }
+      return { node, attach, handle };
     }
     return null;
+  }
+
+  /**
+   * Node that "owns" the outline "+" at a world point when several fills overlap.
+   * Smaller area wins (child over framing container). Similar area → selected, then
+   * later Map entry (paint/z / reorder-on-top).
+   */
+  private getPreferredOutlineNodeAtPoint(point: Point): Node | null {
+    const nodes = Array.from(this.renderer.nodes.values());
+    const hits: { node: Node; area: number; index: number; selected: number }[] = [];
+    for (let i = 0; i < nodes.length; i++) {
+      const node = nodes[i]!;
+      if (!node.visible || !node.hitTest(point)) {
+        continue;
+      }
+      hits.push({
+        node,
+        area: Math.max(node.width * node.height, 1),
+        index: i,
+        selected: node.state === 'selected' ? 1 : 0,
+      });
+    }
+    if (hits.length === 0) {
+      return null;
+    }
+    hits.sort((a, b) => {
+      const ratio = a.area / b.area;
+      // Clearly nested / resting on a much larger frame → prefer the smaller node.
+      if (ratio <= 0.5) {
+        return -1;
+      }
+      if (ratio >= 2) {
+        return 1;
+      }
+      if (a.selected !== b.selected) {
+        return b.selected - a.selected;
+      }
+      return b.index - a.index;
+    });
+    return hits[0]!.node;
   }
 
   /** True when the pointer is on a selected edge's start/end reconnect handle. */

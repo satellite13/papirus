@@ -74,6 +74,12 @@ export interface InteractionManagerOptions {
   /** When true, disable editing interactions and keep navigation/selection only */
   navigationOnly?: boolean;
   keymap?: Partial<InteractionKeymap>;
+  /**
+   * When a single node is selected and the user presses a printable key,
+   * start inline label edit with that character (Miro-style type-to-edit).
+   * Return true for nodes that should support this (e.g. sticky notes).
+   */
+  canTypeToEditLabel?: (nodeId: string) => boolean;
 }
 
 const DEFAULT_KEYMAP: InteractionKeymap = {
@@ -118,6 +124,7 @@ export class InteractionManager {
   >();
 
   private labelEditor = new LabelEditor();
+  private readonly canTypeToEditLabel: (nodeId: string) => boolean;
   private scrollbarDragState: { axis: 'horizontal' | 'vertical'; pointerOffset: number } | null =
     null;
   private handledScrollbarMouseDown = false;
@@ -128,6 +135,7 @@ export class InteractionManager {
   constructor(options: InteractionManagerOptions) {
     this.renderer = options.renderer;
     this.navigationOnly = options.navigationOnly ?? false;
+    this.canTypeToEditLabel = options.canTypeToEditLabel ?? ((): boolean => false);
     this.inputHandler = new InputHandler({
       canvas: this.renderer.getCanvas(),
       screenToWorld: (x, y): { x: number; y: number } => this.renderer.screenToWorld(x, y),
@@ -1165,6 +1173,52 @@ export class InteractionManager {
       this.clipboardManager.pasteSelection();
       return;
     }
+
+    if (this.tryStartTypeToEdit(event)) {
+      return;
+    }
+  }
+
+  private tryStartTypeToEdit(event: KeyboardEvent): boolean {
+    if (this.labelEditor.isActive) {
+      return false;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+      return false;
+    }
+    if (event.key.length !== 1) {
+      return false;
+    }
+    if (this.isTypingTarget(document.activeElement)) {
+      return false;
+    }
+
+    const selectedIds = Array.from(this.selectionManager.selectedIds);
+    if (selectedIds.length !== 1) {
+      return false;
+    }
+    const nodeId = selectedIds[0]!;
+    const node = this.renderer.getNode(nodeId);
+    if (!node || !this.canTypeToEditLabel(nodeId)) {
+      return false;
+    }
+
+    event.preventDefault();
+    this.startLabelEdit('node', node.id, event.key, node.getLabelPosition(), {
+      selectAll: false,
+    });
+    return true;
+  }
+
+  private isTypingTarget(el: Element | null): boolean {
+    if (!el || el === document.body) {
+      return false;
+    }
+    const tag = el.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+      return true;
+    }
+    return (el as HTMLElement).isContentEditable === true;
   }
 
   private handleKeyUp(event: KeyboardEvent): void {
@@ -1201,7 +1255,8 @@ export class InteractionManager {
     kind: 'node' | 'edge',
     id: string,
     text: string,
-    worldPosition: Point
+    worldPosition: Point,
+    options?: { selectAll?: boolean }
   ): void {
     this.labelEditor.start(
       kind,
@@ -1209,7 +1264,8 @@ export class InteractionManager {
       text,
       worldPosition,
       (x, y) => this.renderer.worldToScreen(x, y),
-      (k, i, value) => this.handleLabelCommit(k, i, value)
+      (k, i, value) => this.handleLabelCommit(k, i, value),
+      options
     );
   }
 

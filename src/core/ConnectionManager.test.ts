@@ -216,6 +216,117 @@ describe('ConnectionManager', () => {
     expect(interaction.connection.connecting).toBe(false);
   });
 
+  it('does not show outline + for a buried border under a higher overlapping node', () => {
+    const canvas = createCanvas(400, 300);
+    const renderer = new DiagramRenderer(canvas, { width: 400, height: 300, retina: false });
+    const interaction = renderer.enableInteractions({
+      attachToOutline: true,
+      createEdge: (from, to) => new Edge({ from, to, type: 'straight' }),
+    });
+
+    // Lower note-like rectangle; upper overlaps so the lower right edge runs through its fill.
+    const lower = new RectangleNode({ x: 50, y: 50, width: 100, height: 100 });
+    const upper = new RectangleNode({ x: 70, y: 70, width: 100, height: 100 });
+    renderer.addNode(lower);
+    renderer.addNode(upper);
+    upper.state = 'selected';
+
+    canvas.dispatchEvent(
+      new MouseEvent('mousedown', {
+        clientX: 150,
+        clientY: 100,
+        button: 0,
+        bubbles: true,
+      })
+    );
+    expect(interaction.connection.connecting).toBe(false);
+  });
+
+  it('does not show outline + when Map order puts the buried node after the cover', () => {
+    const canvas = createCanvas(400, 300);
+    const renderer = new DiagramRenderer(canvas, { width: 400, height: 300, retina: false });
+    const interaction = renderer.enableInteractions({
+      attachToOutline: true,
+      createEdge: (from, to) => new Edge({ from, to, type: 'straight' }),
+    });
+
+    // Intentionally reverse Map order vs paint order: lower is last, so raw hit-test
+    // prefers it even though upper covers the pointer. Selection marks the visual top.
+    const upper = new RectangleNode({ x: 70, y: 70, width: 100, height: 100 });
+    const lower = new RectangleNode({ x: 50, y: 50, width: 100, height: 100 });
+    renderer.addNode(upper);
+    renderer.addNode(lower);
+    upper.state = 'selected';
+
+    canvas.dispatchEvent(
+      new MouseEvent('mousedown', {
+        clientX: 150,
+        clientY: 100,
+        button: 0,
+        bubbles: true,
+      })
+    );
+    expect(interaction.connection.connecting).toBe(false);
+  });
+
+  it('shows outline + on the upper overlapping sticky edge that sits over a lower peer', () => {
+    const canvas = createCanvas(400, 300);
+    const renderer = new DiagramRenderer(canvas, { width: 400, height: 300, retina: false });
+    const interaction = renderer.enableInteractions({
+      attachToOutline: true,
+      createEdge: (from, to) => new Edge({ from, to, type: 'straight' }),
+    });
+
+    const lower = new RectangleNode({ x: 50, y: 50, width: 100, height: 100 });
+    const upper = new RectangleNode({ x: 70, y: 70, width: 100, height: 100 });
+    renderer.addNode(lower);
+    renderer.addNode(upper);
+    upper.state = 'selected';
+
+    // Near the upper left edge (overlaps lower body) — must belong to upper, not lower.
+    canvas.dispatchEvent(
+      new MouseEvent('mousedown', {
+        clientX: 72,
+        clientY: 120,
+        button: 0,
+        bubbles: true,
+      })
+    );
+    expect(interaction.connection.connecting).toBe(true);
+    expect(
+      (interaction.connection as unknown as { sourceNode: { id: string } | null }).sourceNode?.id
+    ).toBe(upper.id);
+  });
+
+  it('shows outline + for a node resting on a much larger framing container', () => {
+    const canvas = createCanvas(500, 400);
+    const renderer = new DiagramRenderer(canvas, { width: 500, height: 400, retina: false });
+    const interaction = renderer.enableInteractions({
+      attachToOutline: true,
+      createEdge: (from, to) => new Edge({ from, to, type: 'straight' }),
+    });
+
+    // Frame first (below); small component on top — pointer is inside both fills.
+    const frame = new RectangleNode({ x: 40, y: 40, width: 360, height: 280 });
+    const child = new RectangleNode({ x: 120, y: 140, width: 80, height: 50 });
+    renderer.addNode(frame);
+    renderer.addNode(child);
+
+    // 2px inside the child's right edge (still deep inside the frame).
+    canvas.dispatchEvent(
+      new MouseEvent('mousedown', {
+        clientX: 198,
+        clientY: 165,
+        button: 0,
+        bubbles: true,
+      })
+    );
+    expect(interaction.connection.connecting).toBe(true);
+    expect(
+      (interaction.connection as unknown as { sourceNode: { id: string } | null }).sourceNode?.id
+    ).toBe(child.id);
+  });
+
   it('does not show outline handle or start connection 8px inside the edge', () => {
     const canvas = createCanvas(400, 200);
     const renderer = new DiagramRenderer(canvas, { width: 400, height: 200, retina: false });

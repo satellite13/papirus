@@ -31,6 +31,8 @@ export class LabelEditor {
 
   /**
    * Start editing a label
+   * @param options.selectAll - When true (default), select all text (dblclick).
+   *   When false, place the caret at the end (type-to-edit).
    */
   start(
     kind: 'node' | 'edge',
@@ -38,7 +40,8 @@ export class LabelEditor {
     text: string,
     worldPosition: Point,
     worldToScreen: (x: number, y: number) => Point,
-    onCommit: LabelCommitCallback
+    onCommit: LabelCommitCallback,
+    options?: { selectAll?: boolean }
   ): void {
     this.finish(true);
 
@@ -51,7 +54,12 @@ export class LabelEditor {
     // label would otherwise open as a single short line and grow on input.
     this.resizeTextarea(textarea);
     textarea.focus();
-    textarea.select();
+    if (options?.selectAll === false) {
+      const end = textarea.value.length;
+      textarea.setSelectionRange(end, end);
+    } else {
+      textarea.select();
+    }
 
     this.state = { kind, id, textarea, cleanup };
   }

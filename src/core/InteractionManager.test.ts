@@ -527,6 +527,75 @@ describe('InteractionManager', () => {
     expect(edge.controlPoints![0]).toEqual({ x: 150, y: 50 });
   });
 
+  it('starts type-to-edit on printable key for allowed selected node', () => {
+    const canvas = document.createElement('canvas');
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 300,
+      height: 200,
+      right: 300,
+      bottom: 200,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+    const renderer = new DiagramRenderer(canvas, { width: 300, height: 200, retina: false });
+    const node = new RectangleNode({
+      x: 20,
+      y: 20,
+      width: 80,
+      height: 40,
+      label: 'Old note',
+    });
+    renderer.addNode(node);
+    const interaction = new InteractionManager({
+      renderer,
+      canTypeToEditLabel: id => id === node.id,
+    });
+    interaction.selection.select(node.id);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'A', bubbles: true }));
+
+    const editor = document.body.querySelector('textarea[aria-label="Edit label"]');
+    expect(editor).toBeInstanceOf(HTMLTextAreaElement);
+    if (!(editor instanceof HTMLTextAreaElement)) {
+      return;
+    }
+    expect(editor.value).toBe('A');
+    expect(editor.selectionStart).toBe(1);
+    expect(editor.selectionEnd).toBe(1);
+
+    editor.value = 'Alpha';
+    editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(node.label?.text).toBe('Alpha');
+    interaction.destroy();
+  });
+
+  it('does not type-to-edit when canTypeToEditLabel rejects the node', () => {
+    document.body.innerHTML = '';
+    const canvas = document.createElement('canvas');
+    const renderer = new DiagramRenderer(canvas, { width: 300, height: 200, retina: false });
+    const node = new RectangleNode({
+      x: 20,
+      y: 20,
+      width: 80,
+      height: 40,
+      label: 'Shape',
+    });
+    renderer.addNode(node);
+    const interaction = new InteractionManager({
+      renderer,
+      canTypeToEditLabel: () => false,
+    });
+    interaction.selection.select(node.id);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'A', bubbles: true }));
+
+    expect(document.body.querySelector('textarea[aria-label="Edit label"]')).toBeNull();
+    interaction.destroy();
+  });
+
   it('edits node label on double click', () => {
     const canvas = document.createElement('canvas');
     vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({

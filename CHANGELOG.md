@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.27] - 2026-12-14
+
+### Fixed
+- With `attachToOutline`, the floating connect "+" no longer appears for a buried border under an overlapping peer (e.g. pasted sticky notes), and still appears for a node resting on a much larger framing container.
+
+### Added
+- Optional `canTypeToEditLabel` in `enableInteractions`: a printable key with a single matching selected node starts inline label edit with that character (Miro-style type-to-edit). `LabelEditor.start(..., { selectAll: false })` places the caret at the end.
+
 ## [0.9.26] - 2026-12-12
 
 ### Fixed
@@ -578,7 +586,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Edge animations (flow effect)
 - Context menu and search/filter
 
-[Unreleased]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.25...HEAD
+[Unreleased]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.27...HEAD
+[0.9.27]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.26...v0.9.27
+[0.9.26]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.25...v0.9.26
 [0.9.25]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.24...v0.9.25
 [0.9.24]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.23...v0.9.24
 [0.9.18]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.17...v0.9.18

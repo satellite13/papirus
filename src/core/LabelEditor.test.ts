@@ -28,6 +28,24 @@ describe('LabelEditor', () => {
     editor.finish(false);
   });
 
+  it('places caret at end when selectAll is false', () => {
+    const editor = new LabelEditor();
+    editor.start(
+      'node',
+      'n1',
+      'Hi',
+      { x: 0, y: 0 },
+      (x, y) => ({ x, y }),
+      () => undefined,
+      { selectAll: false }
+    );
+
+    const textarea = document.querySelector('textarea')!;
+    expect(textarea.selectionStart).toBe(2);
+    expect(textarea.selectionEnd).toBe(2);
+    editor.finish(false);
+  });
+
   it('keeps a short label at the compact width', () => {
     const editor = new LabelEditor();
     editor.start(

@@ -9,6 +9,14 @@
 
 ## [Unreleased]
 
+## [0.9.27] - 2026-12-14
+
+### Исправлено
+- В режиме `attachToOutline` плавающий «+» больше не появляется на погребённой границе под пересекающим узлом (например, после вставки sticky note), и по-прежнему появляется у узла поверх гораздо большего обрамляющего контейнера.
+
+### Добавлено
+- Опция `canTypeToEditLabel` в `enableInteractions`: печатная клавиша при одном подходящем выделенном узле открывает inline-редактирование подписи с этим символом (как type-to-edit в Miro). `LabelEditor.start(..., { selectAll: false })` ставит каретку в конец.
+
 ## [0.9.26] - 2026-12-12
 
 ### Исправлено
@@ -585,7 +593,9 @@
 - Анимации для рёбер (flow effect)
 - Контекстное меню и поиск/фильтрация
 
-[Unreleased]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.25...HEAD
+[Unreleased]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.27...HEAD
+[0.9.27]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.26...v0.9.27
+[0.9.26]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.25...v0.9.26
 [0.9.25]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.24...v0.9.25
 [0.9.24]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.23...v0.9.24
 [0.9.18]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.17...v0.9.18
