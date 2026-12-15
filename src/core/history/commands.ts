@@ -6,6 +6,7 @@ import type {
   ArrowMarkerConfig,
   ArrowType,
   Command,
+  EdgeEndpoint,
   EdgeLabelBackground,
   EdgePathType,
   EdgeStyle,
@@ -290,6 +291,92 @@ export class ChangeEditablePolylineControlPointsCommand implements Command {
       }
       if (edge.isEditablePolyline()) {
         edge.controlPoints = change.before.length > 0 ? clonePoints(change.before) : undefined;
+      }
+    }
+  }
+}
+
+export type EdgeGeometrySnapshot = {
+  from: EdgeEndpoint;
+  to: EdgeEndpoint;
+  controlPoints?: Point[];
+};
+
+export type EdgeGeometryChange = {
+  before: EdgeGeometrySnapshot;
+  after: EdgeGeometrySnapshot;
+  /**
+   * When true, control points are restored together with the endpoints.
+   * Leave unset when {@link ChangeEditablePolylineControlPointsCommand} already owns them.
+   */
+  includeControlPoints?: boolean;
+};
+
+const cloneEndpoint = (endpoint: EdgeEndpoint): EdgeEndpoint => ({ ...endpoint });
+
+const endpointEquals = (a: EdgeEndpoint, b: EdgeEndpoint): boolean =>
+  a.nodeId === b.nodeId &&
+  a.portId === b.portId &&
+  a.outlineParam === b.outlineParam &&
+  a.edgeId === b.edgeId &&
+  a.pathParam === b.pathParam;
+
+/**
+ * Restores edge attachments (`nodeId` / `portId` / `outlineParam` / `edgeId` / `pathParam`)
+ * and optionally control points. Used in the same history transaction as {@link MoveNodesCommand}
+ * so dragging a junction (or any node) and pressing undo leaves no half-restored edges.
+ */
+export class ChangeEdgeGeometryCommand implements Command {
+  private readonly changes: Map<string, EdgeGeometryChange>;
+  private readonly getEdge: (id: string) => Edge | undefined;
+
+  constructor(getEdge: (id: string) => Edge | undefined, changes: Map<string, EdgeGeometryChange>) {
+    this.getEdge = getEdge;
+    this.changes = new Map(
+      Array.from(changes.entries()).map(([id, v]) => [
+        id,
+        {
+          includeControlPoints: v.includeControlPoints,
+          before: {
+            from: cloneEndpoint(v.before.from),
+            to: cloneEndpoint(v.before.to),
+            controlPoints: v.before.controlPoints ? clonePoints(v.before.controlPoints) : undefined,
+          },
+          after: {
+            from: cloneEndpoint(v.after.from),
+            to: cloneEndpoint(v.after.to),
+            controlPoints: v.after.controlPoints ? clonePoints(v.after.controlPoints) : undefined,
+          },
+        },
+      ])
+    );
+  }
+
+  execute(): void {
+    this.apply('after');
+  }
+
+  undo(): void {
+    this.apply('before');
+  }
+
+  private apply(which: 'before' | 'after'): void {
+    for (const [id, change] of this.changes) {
+      const edge = this.getEdge(id);
+      if (!edge) {
+        continue;
+      }
+      const target = change[which];
+      if (!endpointEquals(edge.from, target.from)) {
+        edge.from = cloneEndpoint(target.from);
+      }
+      if (!endpointEquals(edge.to, target.to)) {
+        edge.to = cloneEndpoint(target.to);
+      }
+      if (change.includeControlPoints) {
+        edge.controlPoints = target.controlPoints?.length
+          ? clonePoints(target.controlPoints)
+          : undefined;
       }
     }
   }

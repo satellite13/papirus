@@ -146,6 +146,7 @@ export {
   RemoveNodeCommand,
   CompositeCommand,
   ChangeEditablePolylineControlPointsCommand,
+  ChangeEdgeGeometryCommand,
   ChangeEdgeLabelLayoutCommand,
   ChangeNodePropertiesCommand,
   ChangeEdgePropertiesCommand,

@@ -1707,4 +1707,257 @@ describe('InteractionManager', () => {
       { x: 180, y: 220 },
     ]);
   });
+  describe('junction drag undo (DGTW-4273)', () => {
+    const setup = (): {
+      canvas: HTMLCanvasElement;
+      renderer: DiagramRenderer;
+      interaction: InteractionManager;
+    } => {
+      const canvas = document.createElement('canvas');
+      vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        top: 0,
+        width: 600,
+        height: 400,
+        right: 600,
+        bottom: 400,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      } as DOMRect);
+      const renderer = new DiagramRenderer(canvas, { width: 600, height: 400, retina: false });
+      const interaction = new InteractionManager({ renderer });
+      return { canvas, renderer, interaction };
+    };
+
+    const dragBy = (
+      canvas: HTMLCanvasElement,
+      start: { x: number; y: number },
+      delta: { x: number; y: number }
+    ): void => {
+      canvas.dispatchEvent(
+        new MouseEvent('mousedown', {
+          clientX: start.x,
+          clientY: start.y,
+          button: 0,
+          bubbles: true,
+        })
+      );
+      canvas.dispatchEvent(
+        new MouseEvent('mousemove', {
+          clientX: start.x + delta.x,
+          clientY: start.y + delta.y,
+          button: 0,
+          buttons: 1,
+          bubbles: true,
+        })
+      );
+      canvas.dispatchEvent(
+        new MouseEvent('mouseup', {
+          clientX: start.x + delta.x,
+          clientY: start.y + delta.y,
+          button: 0,
+          bubbles: true,
+        })
+      );
+    };
+
+    const geometry = (
+      edges: Edge[]
+    ): Array<{ id: string; from: unknown; to: unknown; controlPoints: unknown; path: unknown }> =>
+      edges.map((e) => ({
+        id: e.id,
+        path: JSON.parse(JSON.stringify(e.path)),
+        from: JSON.parse(JSON.stringify(e.from)),
+        to: JSON.parse(JSON.stringify(e.to)),
+        controlPoints: JSON.parse(JSON.stringify(e.controlPoints ?? null)),
+      }));
+
+    it('undo restores junction node, incident edges and edges attached to those edges', () => {
+      const { canvas, renderer, interaction } = setup();
+
+      const a = new RectangleNode({ x: 40, y: 40, width: 60, height: 40 });
+      const b = new RectangleNode({ x: 400, y: 40, width: 60, height: 40 });
+      const c = new RectangleNode({ x: 220, y: 300, width: 60, height: 40 });
+      const junction = new RectangleNode({ x: 238, y: 48, width: 24, height: 24 });
+      renderer.addNode(a);
+      renderer.addNode(b);
+      renderer.addNode(c);
+      renderer.addNode(junction);
+
+      // Incident edges (junction is a node endpoint)
+      const e1 = new Edge({
+        from: { nodeId: a.id },
+        to: { nodeId: junction.id },
+        type: 'editable-polyline',
+        controlPoints: [
+          { x: 140, y: 60 },
+          { x: 140, y: 120 },
+        ],
+      });
+      const e2 = new Edge({
+        from: { nodeId: junction.id },
+        to: { nodeId: b.id },
+        type: 'editable-polyline',
+        controlPoints: [
+          { x: 320, y: 120 },
+          { x: 320, y: 60 },
+        ],
+      });
+      // Plain (non-editable) edge incident to the junction: endpoints may be re-locked on drag.
+      const e3 = new Edge({
+        from: { nodeId: junction.id },
+        to: { nodeId: c.id },
+        type: 'polyline',
+      });
+      renderer.addEdge(e1);
+      renderer.addEdge(e2);
+      renderer.addEdge(e3);
+      // Edge attached to the host edge e1 (relation → relation)
+      const attached = new Edge({
+        from: { nodeId: c.id },
+        to: { edgeId: e1.id, pathParam: 0.5 },
+        type: 'editable-polyline',
+        controlPoints: [{ x: 160, y: 320 }],
+      });
+      renderer.addEdge(attached);
+      renderer.syncLayout();
+
+      const edges = [e1, e2, e3, attached];
+      const geometryBefore = geometry(edges);
+      const junctionBefore = { x: junction.x, y: junction.y };
+
+      dragBy(canvas, { x: 250, y: 60 }, { x: 40, y: 90 });
+
+      expect(junction.x).not.toBe(junctionBefore.x);
+      expect(junction.y).not.toBe(junctionBefore.y);
+
+      expect(interaction.history.undoCount).toBe(1);
+      interaction.history.undo();
+
+      expect({ x: junction.x, y: junction.y }).toEqual(junctionBefore);
+      expect(geometry(edges)).toEqual(geometryBefore);
+
+      // Redo / undo stays symmetrical
+      const geometryAfterDrag = (interaction.history.redo(), geometry(edges));
+      expect(junction.x).not.toBe(junctionBefore.x);
+      interaction.history.undo();
+      expect(geometry(edges)).toEqual(geometryBefore);
+      expect(geometryAfterDrag).not.toEqual(geometryBefore);
+    });
+
+    it('flushes edge paths before host undo/redo/change listeners run', () => {
+      const { canvas, renderer, interaction } = setup();
+
+      const a = new RectangleNode({ x: 40, y: 200, width: 60, height: 40 });
+      const junction = new RectangleNode({ x: 238, y: 48, width: 24, height: 24 });
+      const b = new RectangleNode({ x: 400, y: 40, width: 60, height: 40 });
+      renderer.addNode(a);
+      renderer.addNode(junction);
+      renderer.addNode(b);
+      const toJunction = new Edge({
+        from: { nodeId: a.id },
+        to: { nodeId: junction.id },
+        type: 'straight',
+      });
+      const fromJunction = new Edge({
+        from: { nodeId: junction.id },
+        to: { nodeId: b.id },
+        type: 'straight',
+      });
+      renderer.addEdge(toJunction);
+      renderer.addEdge(fromJunction);
+      // Host edge for an edge-attached junction anchor (midpoint is read from the path).
+      const anchored = new Edge({
+        from: { nodeId: a.id },
+        to: { edgeId: fromJunction.id, pathParam: 0.5 },
+        type: 'straight',
+      });
+      renderer.addEdge(anchored);
+      renderer.syncLayout();
+
+      const pathOf = (edge: Edge): string => JSON.stringify(edge.path);
+      const pathsBefore = [toJunction, fromJunction, anchored].map(pathOf);
+
+      dragBy(canvas, { x: 250, y: 60 }, { x: 60, y: 120 });
+      renderer.syncLayout();
+      const pathsAfterDrag = [toJunction, fromJunction, anchored].map(pathOf);
+      expect(pathsAfterDrag).not.toEqual(pathsBefore);
+
+      const seen: Array<{ event: string; paths: string[] }> = [];
+      const record = (event: string) => (): void => {
+        seen.push({ event, paths: [toJunction, fromJunction, anchored].map(pathOf) });
+      };
+      interaction.history.on('undo', record('undo'));
+      interaction.history.on('change', record('change'));
+      interaction.history.on('redo', record('redo'));
+
+      interaction.history.undo();
+      expect(seen.map((entry) => entry.event)).toEqual(['undo', 'change']);
+      for (const entry of seen) {
+        expect(entry.paths).toEqual(pathsBefore);
+      }
+
+      seen.length = 0;
+      interaction.history.redo();
+      expect(seen.map((entry) => entry.event)).toEqual(['redo', 'change']);
+      for (const entry of seen) {
+        expect(entry.paths).toEqual(pathsAfterDrag);
+      }
+    });
+
+    it('restores edge attachments and bends that changed during a junction drag', () => {
+      const { canvas, renderer, interaction } = setup();
+
+      const a = new RectangleNode({ x: 40, y: 40, width: 60, height: 40 });
+      const b = new RectangleNode({ x: 400, y: 40, width: 60, height: 40 });
+      const c = new RectangleNode({ x: 220, y: 300, width: 60, height: 40 });
+      const junction = new RectangleNode({ x: 238, y: 48, width: 24, height: 24 });
+      for (const node of [a, b, c, junction]) {
+        renderer.addNode(node);
+      }
+      const host = new Edge({
+        from: { nodeId: a.id },
+        to: { nodeId: junction.id },
+        type: 'straight',
+      });
+      const incident = new Edge({
+        from: { nodeId: junction.id, portId: 'anchor:right:0' },
+        to: { nodeId: b.id },
+        type: 'polyline',
+      });
+      renderer.addEdge(host);
+      renderer.addEdge(incident);
+      // Hangs off `host` through edgeId / pathParam; its other end is not a dragged node.
+      const attached = new Edge({
+        from: { nodeId: c.id },
+        to: { edgeId: host.id, pathParam: 0.5 },
+        type: 'polyline',
+      });
+      renderer.addEdge(attached);
+      renderer.syncLayout();
+
+      const edges = [host, incident, attached];
+      const before = geometry(edges).map(({ path: _path, ...rest }) => rest);
+
+      // Host-side adjustments applied while the junction is moving (e.g. re-attach, new bends).
+      interaction.drag.on('drag', () => {
+        incident.from = { ...incident.from, portId: 'anchor:bottom:0' };
+        attached.to = { edgeId: host.id, pathParam: 0.8 };
+        attached.controlPoints = [{ x: 10, y: 20 }];
+      });
+
+      dragBy(canvas, { x: 250, y: 60 }, { x: 40, y: 90 });
+      expect(incident.from.portId).toBe('anchor:bottom:0');
+      expect(attached.to.pathParam).toBe(0.8);
+
+      interaction.history.undo();
+      expect(geometry(edges).map(({ path: _path, ...rest }) => rest)).toEqual(before);
+
+      interaction.history.redo();
+      expect(incident.from.portId).toBe('anchor:bottom:0');
+      expect(attached.to.pathParam).toBe(0.8);
+      expect(attached.controlPoints).toEqual([{ x: 10, y: 20 }]);
+    });
+  });
 });

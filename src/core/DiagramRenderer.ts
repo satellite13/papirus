@@ -839,6 +839,25 @@ export class DiagramRenderer extends EventEmitter<DiagramEvents> implements Diag
   }
 
   /**
+   * Synchronously flush pending layout work (group bounds + edge endpoints / paths).
+   *
+   * `render()` does this lazily on the next frame. Hosts that read edge geometry right after a
+   * synchronous mutation (history undo/redo, drag end) need up-to-date paths immediately —
+   * otherwise they persist the pre-undo path (e.g. junction / edge-anchor midpoints).
+   * No-op when nothing is pending.
+   */
+  syncLayout(): void {
+    if (!this._contentDirty) {
+      return;
+    }
+    for (const group of this._groups.values()) {
+      group.recalculateBounds();
+    }
+    this.edgeEndpointUpdater.updateAll();
+    this._contentDirty = false;
+  }
+
+  /**
    * Monotonic counter bumped when nodes/edges/layout change (not on pan/zoom).
    * Used by MiniMap to cache its content bake across viewport moves.
    */
@@ -1057,13 +1076,7 @@ export class DiagramRenderer extends EventEmitter<DiagramEvents> implements Diag
     }
 
     // Sync edge endpoints and group bounds only after layout changes — not on every pan/zoom.
-    if (this._contentDirty) {
-      for (const group of this._groups.values()) {
-        group.recalculateBounds();
-      }
-      this.edgeEndpointUpdater.updateAll();
-      this._contentDirty = false;
-    }
+    this.syncLayout();
 
     // Render nodes (middle layer)
     for (const node of this._nodes.values()) {

@@ -37,6 +37,8 @@ export interface DiagramSurface {
   removeEdge(id: string): boolean;
   markDirty(): void;
   markStyleDirty(): void;
+  /** Flush pending group bounds / edge endpoint recalculation synchronously. */
+  syncLayout(): void;
   screenToWorld(screenX: number, screenY: number): Point;
   worldToScreen(worldX: number, worldY: number): Point;
   getInteractableElementAtPoint(

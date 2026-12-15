@@ -67,6 +67,7 @@ export {
   RemoveNodeCommand,
   CompositeCommand,
   ChangeEditablePolylineControlPointsCommand,
+  ChangeEdgeGeometryCommand,
   ChangeNodePropertiesCommand,
   ChangeEdgePropertiesCommand,
   ChangeGroupPropertiesCommand,

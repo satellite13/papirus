@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { HistoryManager } from './HistoryManager';
+import { HistoryManager, ChangeEdgeGeometryCommand } from './HistoryManager';
+import { Edge } from '../elements/Edge';
 import { getHistoryShortcut } from '../utils/keymap';
 
 describe('HistoryManager', () => {
@@ -99,5 +100,73 @@ describe('HistoryManager', () => {
 
     expect(getHistoryShortcut(undo)).toBe('undo');
     expect(getHistoryShortcut(redo)).toBe('redo');
+  });
+  describe('ChangeEdgeGeometryCommand', () => {
+    it('restores endpoints and optional bends on undo and re-applies them on redo', () => {
+      const edge = new Edge({
+        from: { nodeId: 'a', portId: 'anchor:right:0' },
+        to: { edgeId: 'host', pathParam: 0.8 },
+        type: 'editable-polyline',
+        controlPoints: [{ x: 10, y: 20 }],
+      });
+      const history = new HistoryManager();
+      history.execute(
+        new ChangeEdgeGeometryCommand(
+          (id) => (id === edge.id ? edge : undefined),
+          new Map([
+            [
+              edge.id,
+              {
+                before: {
+                  from: { nodeId: 'a' },
+                  to: { edgeId: 'host', pathParam: 0.5 },
+                  controlPoints: [{ x: 1, y: 2 }],
+                },
+                after: {
+                  from: { nodeId: 'a', portId: 'anchor:right:0' },
+                  to: { edgeId: 'host', pathParam: 0.8 },
+                  controlPoints: [{ x: 10, y: 20 }],
+                },
+                includeControlPoints: true,
+              },
+            ],
+          ])
+        )
+      );
+
+      history.undo();
+      expect(edge.from).toEqual({ nodeId: 'a' });
+      expect(edge.to).toEqual({ edgeId: 'host', pathParam: 0.5 });
+      expect(edge.controlPoints).toEqual([{ x: 1, y: 2 }]);
+
+      history.redo();
+      expect(edge.from).toEqual({ nodeId: 'a', portId: 'anchor:right:0' });
+      expect(edge.to).toEqual({ edgeId: 'host', pathParam: 0.8 });
+      expect(edge.controlPoints).toEqual([{ x: 10, y: 20 }]);
+    });
+
+    it('leaves bends alone unless includeControlPoints is set', () => {
+      const edge = new Edge({
+        from: { nodeId: 'a' },
+        to: { nodeId: 'b' },
+        type: 'editable-polyline',
+        controlPoints: [{ x: 5, y: 5 }],
+      });
+      const command = new ChangeEdgeGeometryCommand(
+        () => edge,
+        new Map([
+          [
+            edge.id,
+            {
+              before: { from: { nodeId: 'a', portId: 'p' }, to: { nodeId: 'b' } },
+              after: { from: { nodeId: 'a' }, to: { nodeId: 'b' } },
+            },
+          ],
+        ])
+      );
+      command.undo();
+      expect(edge.from).toEqual({ nodeId: 'a', portId: 'p' });
+      expect(edge.controlPoints).toEqual([{ x: 5, y: 5 }]);
+    });
   });
 });

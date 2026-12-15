@@ -27,9 +27,11 @@ import type { Group } from '@/elements/Group';
 import type { Node } from '@/elements/Node';
 import {
   ChangeEditablePolylineControlPointsCommand,
+  ChangeEdgeGeometryCommand,
   ChangeEdgeLabelLayoutCommand,
   CompositeCommand,
 } from './history/commands';
+import type { EdgeGeometryChange, EdgeGeometrySnapshot } from './history/commands';
 import type { EdgePathType } from '@/types';
 import { LabelEditor } from './LabelEditor';
 import { shallowEqual } from '@/utils/style';
@@ -107,14 +109,13 @@ export class InteractionManager {
 
   private dragStartPositions = new Map<string, { x: number; y: number }>();
   private dragStartEditablePolylinePoints = new Map<string, Point[]>();
-  private controlPointGestureBefore = new Map<
-    string,
-    { points: Point[]; type: EdgePathType }
-  >();
-  private labelGestureBefore = new Map<
-    string,
-    { labelPosition: number; labelOffset: number }
-  >();
+  /**
+   * Drag-start attachments (`nodeId` / `portId` / `edgeId` / `pathParam`) + bends for every edge
+   * incident to a moved node and for edges attached to those edges (junction / relation→relation).
+   */
+  private dragStartEdgeGeometry = new Map<string, EdgeGeometrySnapshot>();
+  private controlPointGestureBefore = new Map<string, { points: Point[]; type: EdgePathType }>();
+  private labelGestureBefore = new Map<string, { labelPosition: number; labelOffset: number }>();
   /** Previous selection ids — used to collapse colinear bends on deselection. */
   private previousSelectedIds = new Set<string>();
   private resizeStartBounds: Bounds | null = null;
@@ -158,6 +159,11 @@ export class InteractionManager {
     });
     this.navigationManager = new NavigationManager({ renderer: this.renderer });
     this.historyManager = new HistoryManager();
+    // Registered before any host listener: undo/redo mutates nodes and edges synchronously, so
+    // flush layout here and let host `undo` / `redo` / `change` handlers read fresh edge paths
+    // (otherwise e.g. junction midpoints are persisted from the pre-undo geometry).
+    this.historyManager.on('undo', () => this.renderer.syncLayout());
+    this.historyManager.on('redo', () => this.renderer.syncLayout());
     this.clipboardManager = new ClipboardManager({
       renderer: this.renderer,
       selectionManager: this.selectionManager,
@@ -238,6 +244,61 @@ export class InteractionManager {
       }
     }
     this.snapshotEditablePolylineControlPointsForEdgesTouchingNodes(nodeIds);
+    this.snapshotEdgeGeometryForNodes(nodeIds);
+  }
+
+  /**
+   * Snapshot attachments and bends of edges that move with `nodeIds`: edges incident to those
+   * nodes plus (transitively) edges attached to them via `edgeId` / `pathParam`. Together with
+   * the node moves this forms one undo transaction, so dragging a junction and pressing undo
+   * restores the junction, its relations and anything hanging off those relations.
+   */
+  private snapshotEdgeGeometryForNodes(nodeIds: Iterable<string>): void {
+    const idSet = new Set(nodeIds);
+    const affected = new Set<string>();
+    for (const edge of this.renderer.edges.values()) {
+      const fromId = edge.from.nodeId;
+      const toId = edge.to.nodeId;
+      if ((fromId && idSet.has(fromId)) || (toId && idSet.has(toId))) {
+        affected.add(edge.id);
+      }
+    }
+    let grew = affected.size > 0;
+    while (grew) {
+      grew = false;
+      for (const edge of this.renderer.edges.values()) {
+        if (affected.has(edge.id)) {
+          continue;
+        }
+        const hostFrom = edge.from.edgeId;
+        const hostTo = edge.to.edgeId;
+        if ((hostFrom && affected.has(hostFrom)) || (hostTo && affected.has(hostTo))) {
+          affected.add(edge.id);
+          grew = true;
+        }
+      }
+    }
+    for (const edgeId of affected) {
+      if (this.dragStartEdgeGeometry.has(edgeId)) {
+        continue;
+      }
+      const edge = this.renderer.getEdge(edgeId);
+      if (edge !== undefined) {
+        this.dragStartEdgeGeometry.set(edgeId, this.captureEdgeGeometry(edge));
+      }
+    }
+  }
+
+  private captureEdgeGeometry(edge: Edge): EdgeGeometrySnapshot {
+    return {
+      from: { ...edge.from },
+      to: { ...edge.to },
+      controlPoints: edge.controlPoints ? clonePoints(edge.controlPoints) : undefined,
+    };
+  }
+
+  private controlPointsEqual(a: Point[] | undefined, b: Point[] | undefined): boolean {
+    return this.editablePolylinePointsEqual(a ?? [], b ?? []);
   }
 
   private snapshotEditablePolylineControlPointsForEdgesTouchingNodes(
@@ -302,11 +363,7 @@ export class InteractionManager {
         continue;
       }
       const before = clonePoints(edge.controlPoints);
-      const cleaned = cleanupColinearControlPoints(
-        edge.startPoint,
-        edge.endPoint,
-        before
-      );
+      const cleaned = cleanupColinearControlPoints(edge.startPoint, edge.endPoint, before);
       if (!cleaned) {
         continue;
       }
@@ -320,10 +377,7 @@ export class InteractionManager {
       return;
     }
     this.historyManager.execute(
-      new ChangeEditablePolylineControlPointsCommand(
-        (id) => this.renderer.getEdge(id),
-        changes
-      )
+      new ChangeEditablePolylineControlPointsCommand((id) => this.renderer.getEdge(id), changes)
     );
     this.renderer.markDirty();
   }
@@ -473,6 +527,7 @@ export class InteractionManager {
         this.connectionManager.disableHover();
         this.dragStartPositions.clear();
         this.dragStartEditablePolylinePoints.clear();
+        this.dragStartEdgeGeometry.clear();
         for (const id of nodeIds) {
           const node = this.renderer.getNode(id);
           if (node) {
@@ -480,10 +535,13 @@ export class InteractionManager {
           }
         }
         this.snapshotEditablePolylineControlPointsForEdgesTouchingNodes(nodeIds);
+        this.snapshotEdgeGeometryForNodes(nodeIds);
       });
 
       this.dragManager.on('dragend', () => {
         this.connectionManager.enableHover();
+        // Host dragend / history listeners read edge paths synchronously.
+        this.renderer.syncLayout();
 
         const nodePositions = new Map<
           string,
@@ -517,7 +575,36 @@ export class InteractionManager {
           }
         }
 
+        const geometryChanges = new Map<string, EdgeGeometryChange>();
+        for (const [edgeId, before] of this.dragStartEdgeGeometry) {
+          const edge = this.renderer.getEdge(edgeId);
+          if (edge === undefined) {
+            continue;
+          }
+          const after = this.captureEdgeGeometry(edge);
+          const endpointsChanged =
+            !this.endpointsEqual(before.from, after.from) ||
+            !this.endpointsEqual(before.to, after.to);
+          // Editable-polyline bends are owned by polylineChanges; cover every other bend change here.
+          const controlPointsChanged =
+            !polylineChanges.has(edgeId) &&
+            !this.controlPointsEqual(before.controlPoints, after.controlPoints);
+          if (!endpointsChanged && !controlPointsChanged) {
+            continue;
+          }
+          geometryChanges.set(edgeId, {
+            before,
+            after,
+            includeControlPoints: controlPointsChanged,
+          });
+        }
+
         const parts: Command[] = [];
+        if (geometryChanges.size > 0) {
+          parts.push(
+            new ChangeEdgeGeometryCommand((id) => this.renderer.getEdge(id), geometryChanges)
+          );
+        }
         if (polylineChanges.size > 0) {
           parts.push(
             new ChangeEditablePolylineControlPointsCommand(
