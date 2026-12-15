@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.28] - 2026-12-15
+
+### Fixed
+- Undoing a junction (or any node) drag restores incident and edge-attached link geometry in the same history transaction: attachments (`nodeId` / `portId` / `edgeId` / `pathParam`) and bends via `ChangeEdgeGeometryCommand`.
+- `DiagramRenderer.syncLayout()` flushes group bounds and edge paths synchronously; InteractionManager runs it on undo/redo (before host listeners) and on drag end so hosts that persist midpoints (e.g. wArchi edge-anchors) do not write pre-undo paths.
+
 ## [0.9.27] - 2026-12-14
 
 ### Fixed
@@ -586,7 +592,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Edge animations (flow effect)
 - Context menu and search/filter
 
-[Unreleased]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.27...HEAD
+[Unreleased]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.28...HEAD
+[0.9.28]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.27...v0.9.28
 [0.9.27]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.26...v0.9.27
 [0.9.26]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.25...v0.9.26
 [0.9.25]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.24...v0.9.25

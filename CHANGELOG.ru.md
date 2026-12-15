@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.9.28] - 2026-12-15
+
+### Исправлено
+- Откат перетаскивания junction (или любого узла) восстанавливает геометрию инцидентных и edge-attached связей в одной history-транзакции: attachments (`nodeId` / `portId` / `edgeId` / `pathParam`) и изломы через `ChangeEdgeGeometryCommand`.
+- `DiagramRenderer.syncLayout()` синхронно пересчитывает bounds групп и пути связей; InteractionManager вызывает его на undo/redo (до host-листенеров) и на drag end, чтобы хост (например midpoints edge-anchors в wArchi) не персистил геометрию до отката.
+
 ## [0.9.27] - 2026-12-14
 
 ### Исправлено
@@ -593,7 +599,8 @@
 - Анимации для рёбер (flow effect)
 - Контекстное меню и поиск/фильтрация
 
-[Unreleased]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.27...HEAD
+[Unreleased]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.28...HEAD
+[0.9.28]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.27...v0.9.28
 [0.9.27]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.26...v0.9.27
 [0.9.26]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.25...v0.9.26
 [0.9.25]: https://gitverse.ru/ngroznykh/papirus/compare/v0.9.24...v0.9.25
